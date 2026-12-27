@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title></title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #11050b;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Courier New', Courier, monospace;
+  }
+  .phone-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 440px;
+    max-height: 920px;
+    background: #11050b;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px 18px 14px;
+    overflow: hidden;
+  }
+  .start-overlay {
+    position: absolute;
+    inset: 0;
+    background: #11050b;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    transition: opacity 0.45s ease;
+  }
+  .start-overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .start-btn {
+    background: rgba(255, 165, 205, 0.12);
+    border: 1px solid rgba(255, 185, 218, 0.48);
+    color: #ffe8f3;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    padding: 14px 36px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 0 26px rgba(255, 130, 185, 0.28);
+    transition: transform 0.15s ease, background 0.2s ease, box-shadow 0.2s ease;
+  }
+  .start-btn:active {
+    transform: scale(0.95);
+    background: rgba(255, 165, 205, 0.24);
+  }
+  .flower-stage {
+    position: relative;
+    width: 100%;
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .code-window {
+    width: 100%;
+    height: 235px;
+    flex: 0 0 auto;
+    background: rgba(16, 13, 18, 0.94);
+    border: 1px solid rgba(255, 175, 210, 0.16);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 10;
+  }
+  .code-header {
+    height: 30px;
+    background: rgba(28, 22, 30, 0.96);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 0 0 auto;
+  }
+  .mac-dots {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .mac-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .dot-red { background: #ff5f56; }
+  .dot-yellow { background: #ffbd2e; }
+  .dot-green { background: #27c93f; }
+  .code-title {
+    color: rgba(235, 225, 232, 0.65);
+    font-size: 11px;
+    letter-spacing: 0.3px;
+  }
+  .code-spacer {
+    width: 42px;
+  }
+  .code-body {
+    flex: 1 1 auto;
+    padding: 8px 10px;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.48;
+  }
+  .code-line {
+    display: flex;
+    white-space: pre;
+    height: 16.5px;
+  }
+  .ln {
+    width: 24px;
+    color: rgba(175, 160, 170, 0.35);
+    text-align: right;
+    padding-right: 10px;
+    flex: 0 0 auto;
+  }
+  .src {
+    color: #e6dce2;
+    overflow: hidden;
+  }
+  .kw { color: #ff7ab2; }
+  .fn { color: #78dce8; }
+  .num { color: #ab9df2; }
+  .str { color: #ffd866; }
+</style>
+</head>
+<body>
+<div class="phone-frame">
+  <div class="start-overlay" id="startOverlay">
+    <button class="start-btn" id="startBtn">открыть 🌸</button>
+  </div>
+  <div class="flower-stage">
+    <canvas id="c" width="760" height="760"></canvas>
+  </div>
+  <div class="code-window">
+    <div class="code-header">
+      <div class="mac-dots">
+        <span class="mac-dot dot-red"></span>
+        <span class="mac-dot dot-yellow"></span>
+        <span class="mac-dot dot-green"></span>
+      </div>
+      <div class="code-title">lily.py — main()</div>
+      <div class="code-spacer"></div>
+    </div>
+    <div class="code-body" id="codeBody"></div>
+  </div>
+</div>
+
+<audio id="bgm" src="music.mp3" preload="auto" loop playsinline></audio>
+
+<script>
+(function() {
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var audio = document.getElementById('bgm');
+  var codeBody = document.getElementById('codeBody');
+  var startOverlay = document.getElementById('startOverlay');
+  var startBtn = document.getElementById('startBtn');
+
+  var WIDTH = 760;
+  var HEIGHT = 760;
+  var COLS = 176;
+  var ROWS = 108;
+
+  var CHARS = " .,:;-=+*#%@";
+  var SPOT_CHARS = "o*#%@";
+
+  var PY_LINES = [
+    '<span class="kw">def</span> <span class="fn">petal</span>(layer, i, u, v, bloom):',
+    '    k, length = LAYERS[layer]',
+    '    phi = <span class="num">2</span> * math.pi * i / k + layer * <span class="num">0.52</span>',
+    '    tilt = mix(<span class="num">0.10</span>, <span class="num">0.22</span> + layer * <span class="num">0.10</span>, ease(bloom))',
+    '    arch = tilt + (u ** <span class="num">2.0</span>) * <span class="num">0.46</span> * bloom',
+    '    width = length * math.sin(math.pi * u) ** <span class="num">0.70</span>',
+    '    <span class="kw">return</span> rotate(phi, along(u * length, arch), v * width)',
+    '',
+    '<span class="kw">def</span> <span class="fn">shade</span>(normal, light=(<span class="num">-0.35</span>, <span class="num">0.80</span>, <span class="num">-0.48</span>)):',
+    '    diffuse = max(<span class="num">0.0</span>, dot(normal, light))',
+    '    edge_shade = <span class="num">1.0</span> - (abs(v) ** <span class="num">2.2</span>) * <span class="num">0.38</span>',
+    '    <span class="kw">return</span> (<span class="num">0.30</span> + <span class="num">0.70</span> * diffuse) * edge_shade',
+    '',
+    '<span class="kw">def</span> <span class="fn">emit_petals</span>(particles, bloom, dt):',
+    '    <span class="kw">if</span> bloom &gt; <span class="num">0.35</span>:',
+    '        particles.spawn(outer_ring=True, drift_outward=True)',
+    '    <span class="kw">for</span> p <span class="kw">in</span> particles:',
+    '        p.x += p.vx * dt; p.y += p.vy * dt',
+    '',
+    '<span class="kw">def</span> <span class="fn">render</span>(screen, t):',
+    '    bloom = ease(t / <span class="num">15.0</span>) * close_curve(t)',
+    '    zbuf = [[math.inf] * screen.cols <span class="kw">for</span> _ <span class="kw">in</span> range(screen.rows)]',
+    '    <span class="kw">for</span> layer, (k, _) <span class="kw">in</span> enumerate(LAYERS):',
+    '        <span class="kw">for</span> i <span class="kw">in</span> range(k):',
+    '            <span class="kw">for</span> u, v <span class="kw">in</span> grid(<span class="num">68</span>, <span class="num">40</span>):',
+    '                p, n = petal(layer, i, u, v, bloom), normal(u, v)',
+    '                x, y, depth = project(p, yaw=t * <span class="num">0.22</span>, pitch=<span class="num">0.78</span>)',
+    '                <span class="kw">if</span> depth &lt; zbuf[y][x]:',
+    '                    zbuf[y][x] = depth',
+    '                    screen.put(x, y, ch, pastel_pink(shade(n), u, v))',
+    '    screen.soft_aura(radius=<span class="num">385</span>, strength=<span class="num">0.62</span>)',
+    '',
+    '<span class="kw">def</span> <span class="fn">main</span>():',
+    '    screen = Screen(width=<span class="num">760</span>, height=<span class="num">760</span>)',
+    '    <span class="kw">while</span> screen.open:',
+    '        t = screen.time % <span class="num">15.0</span>',
+    '        render(screen, t)',
+    '        screen.flip(fps=<span class="num">60</span>)',
+    '',
+    '<span class="kw">if</span> __name__ == <span class="str">"__main__"</span>:',
+    '    main()'
+  ];
+
+  var VISIBLE_ROWS = 11;
+  var lastCodeIdx = -1;
+
+  function updateCodeWindow(elapsed) {
+    var topIdx = Math.floor(elapsed * 3.2) % PY_LINES.length;
+    if (topIdx === lastCodeIdx) return;
+    lastCodeIdx = topIdx;
+
+    var html = '';
+    for (var r = 0; r < VISIBLE_ROWS; r++) {
+      var idx = (topIdx + r) % PY_LINES.length;
+      var lineNum = idx + 1;
+      html += '<div class="code-line"><span class="ln">' + lineNum + '</span><span class="src">' + PY_LINES[idx] + '</span></div>';
+    }
+    codeBody.innerHTML = html;
+  }
+
+  var started = false;
+  var audioStarted = false;
+  var startTime = 0;
+  var lastFrameTime = 0;
+  var CYCLE_DURATION = 15.0;
+
+  var floatingPetals = [];
+  var spawnTimer = 0;
+
+  function spawnMiniPetal(cx, cy) {
+    var angle = Math.random() * Math.PI * 2;
+    // Появляются по внешнему периметру вокруг цветка и улетают наружу
+    var startRadius = 155 + Math.random() * 55;
+    var speed = 48 + Math.random() * 72;
+    floatingPetals.push({
+      x: cx + Math.cos(angle) * startRadius,
+      y: cy + Math.sin(angle) * (startRadius * 0.88),
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * (speed * 0.85) - 14,
+      size: 6.5 + Math.random() * 5.5,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 4.2,
+      wobblePhase: Math.random() * Math.PI * 2,
+      life: 0,
+      maxLife: 2.3 + Math.random() * 1.3,
+      tone: Math.random()
+    });
+  }
+
+  function updateAndDrawMiniPetals(dt, bloom, cx, cy) {
+    if (bloom > 0.35) {
+      spawnTimer += dt * bloom;
+      while (spawnTimer > 0.15) {
+        spawnTimer -= 0.15;
+        if (floatingPetals.length < 30) {
+          spawnMiniPetal(cx, cy);
+        }
+      }
+    }
+
+    for (var i = floatingPetals.length - 1; i >= 0; i--) {
+      var p = floatingPetals[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        floatingPetals.splice(i, 1);
+        continue;
+      }
+
+      var tRatio = p.life / p.maxLife;
+      p.x += (p.vx + Math.sin(p.life * 3.4 + p.wobblePhase) * 20) * dt;
+      p.y += (p.vy + Math.cos(p.life * 2.7 + p.wobblePhase) * 14) * dt;
+      p.vx *= 0.986;
+      p.vy *= 0.986;
+      p.rot += p.vrot * dt;
+
+      var alpha = Math.sin(tRatio * Math.PI) * 0.85;
+      var sc = p.size * (0.72 + 0.38 * Math.sin(tRatio * Math.PI));
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.scale(1.0, 0.55 + 0.35 * Math.sin(p.life * 5.0 + p.wobblePhase));
+
+      var grad = ctx.createRadialGradient(0, 0, sc * 0.1, 0, 0, sc);
+      if (p.tone > 0.5) {
+        grad.addColorStop(0, 'rgba(255, 210, 232, ' + alpha.toFixed(3) + ')');
+        grad.addColorStop(0.65, 'rgba(245, 130, 182, ' + (alpha * 0.9).toFixed(3) + ')');
+        grad.addColorStop(1, 'rgba(165, 45, 102, ' + (alpha * 0.7).toFixed(3) + ')');
+      } else {
+        grad.addColorStop(0, 'rgba(255, 224, 240, ' + alpha.toFixed(3) + ')');
+        grad.addColorStop(0.65, 'rgba(255, 155, 198, ' + (alpha * 0.9).toFixed(3) + ')');
+        grad.addColorStop(1, 'rgba(182, 58, 114, ' + (alpha * 0.7).toFixed(3) + ')');
+      }
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, -sc);
+      ctx.quadraticCurveTo(sc * 0.85, -sc * 0.2, 0, sc);
+      ctx.quadraticCurveTo(-sc * 0.85, -sc * 0.2, 0, -sc);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function forcePlayAudio() {
+    try {
+      audio.loop = true;
+      audio.muted = false;
+      audio.volume = 1.0;
+      var p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function() { audioStarted = true; }).catch(function() {});
+      }
+    } catch (e) {}
+  }
+
+  audio.addEventListener('pause', function() {
+    if (started && audioStarted) {
+      forcePlayAudio();
+    }
+  });
+
+  audio.addEventListener('ended', function() {
+    audio.currentTime = 0;
+    forcePlayAudio();
+  });
+
+  audio.addEventListener('volumechange', function() {
+    if (audio.muted || audio.volume < 1.0) {
+      audio.muted = false;
+      audio.volume = 1.0;
+    }
+  });
+
+  function beginExperience() {
+    if (started) return;
+    started = true;
+    startTime = Date.now();
+    lastFrameTime = startTime;
+    startOverlay.classList.add('hidden');
+    forcePlayAudio();
+    render();
+  }
+
+  startBtn.addEventListener('click', beginExperience);
+  startOverlay.addEventListener('click', beginExperience);
+
+  window.addEventListener('load', function() {
+    try {
+      if (window.Telegram && window.Telegram.WebApp) {
+        window.Telegram.WebApp.ready();
+        window.Telegram.WebApp.expand();
+      }
+    } catch (e) {}
+  });
+
+  function clamp(x, a, b) {
+    if (a === undefined) a = 0.0;
+    if (b === undefined) b = 1.0;
+    return x < a ? a : (x > b ? b : x);
+  }
+
+  function mix(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function smoothstep(e0, e1, x) {
+    var t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+  }
+
+  function rgbStr(r, g, b) {
+    var ir = Math.round(clamp(r, 0, 1) * 255);
+    var ig = Math.round(clamp(g, 0, 1) * 255);
+    var ib = Math.round(clamp(b, 0, 1) * 255);
+    return 'rgb(' + ir + ',' + ig + ',' + ib + ')';
+  }
+
+  function petalColor(shade, u, v, spot, vein, layerIdx) {
+    var depthFactor = layerIdx === 1 ? 0.85 : 1.0;
+    var s = clamp(shade * depthFactor, 0, 1);
+
+    var baseR = mix(0.68, 1.00, s);
+    var baseG = mix(0.30, 0.78, Math.pow(s, 1.08));
+    var baseB = mix(0.46, 0.88, Math.pow(s, 1.04));
+
+    var throat = Math.exp(-u * 4.8) * 0.45;
+    baseR = mix(baseR, 1.00, throat * 0.52);
+    baseG = mix(baseG, 0.86, throat * 0.56);
+    baseB = mix(baseB, 0.84, throat * 0.44);
+
+    baseR = mix(baseR, Math.min(1.0, baseR * 1.05), vein * 0.35);
+    baseG = mix(baseG, Math.min(1.0, baseG * 1.06), vein * 0.35);
+    baseB = mix(baseB, Math.min(1.0, baseB * 1.05), vein * 0.35);
+
+    var spec = Math.pow(s, 2.5) * 0.36;
+    var r = baseR + spec;
+    var g = baseG + spec * 0.92;
+    var b = baseB + spec * 0.96;
+
+    var edgeMask = clamp(Math.pow(Math.abs(v), 2.3) * 0.75 + Math.pow(u, 3.0) * 0.45, 0.0, 1.0);
+    r = mix(r, 0.46, edgeMask * 0.58);
+    g = mix(g, 0.09, edgeMask * 0.68);
+    b = mix(b, 0.26, edgeMask * 0.62);
+
+    if (spot > 0) {
+      var sp = clamp(spot, 0, 1);
+      r = mix(r, 0.54, sp * 0.74);
+      g = mix(g, 0.10, sp * 0.74);
+      b = mix(b, 0.30, sp * 0.74);
+    }
+
+    return rgbStr(r, g, b);
+  }
+
+  function stamenColor(shade, tip) {
+    if (tip) {
+      return rgbStr(mix(0.96, 1.00, shade), mix(0.84, 1.00, shade), mix(0.24, 0.52, shade));
+    }
+    return rgbStr(mix(0.88, 1.00, shade), mix(0.90, 1.00, shade), mix(0.45, 0.78, shade));
+  }
+
+  var zbuf = new Array(COLS * ROWS);
+  var charBuf = new Array(COLS * ROWS);
+  var colBuf = new Array(COLS * ROWS);
+
+  function project(x, y, z, yaw, pitch) {
+    var cy = Math.cos(yaw), sy = Math.sin(yaw);
+    var x1 = x * cy + z * sy;
+    var z1 = -x * sy + z * cy;
+
+    var cp = Math.cos(pitch), sp = Math.sin(pitch);
+    var y2 = y * cp - z1 * sp;
+    var z2 = y * sp + z1 * cp;
+
+    var dist = 4.45;
+    var scale = 2.86 / (dist + z2);
+    var px = WIDTH * 0.5 + x1 * scale * (WIDTH * 0.47);
+    var py = HEIGHT * 0.50 - y2 * scale * (WIDTH * 0.47);
+    var sx = Math.floor((px / WIDTH) * COLS);
+    var sy = Math.floor((py / HEIGHT) * ROWS);
+    return { sx: sx, sy: sy, depth: z2 };
+  }
+
+  function render() {
+    var now = Date.now();
+    var dt = Math.min(0.05, (now - lastFrameTime) * 0.001);
+    lastFrameTime = now;
+
+    var elapsed = (now - startTime) * 0.001;
+    var cycleT = elapsed % CYCLE_DURATION;
+    var progress = cycleT / CYCLE_DURATION;
+
+    updateCodeWindow(elapsed);
+
+    for (var i = 0; i < COLS * ROWS; i++) {
+      zbuf[i] = 999.0;
+      charBuf[i] = '';
+      colBuf[i] = '';
+    }
+
+    ctx.fillStyle = '#11050b';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    var cellW = WIDTH / COLS;
+    var cellH = HEIGHT / ROWS;
+
+    var openPhase = smoothstep(0.03, 0.32, progress);
+    var closePhase = 1.0 - smoothstep(0.68, 0.96, progress);
+    var bloom = openPhase * closePhase;
+    var grow = smoothstep(0.0, 0.14, progress) * (1.0 - smoothstep(0.86, 1.0, progress));
+
+    var coreProj = project(0, -0.32 * Math.max(0.2, grow), 0, elapsed * 0.22, 0.78);
+    var coreScreenX = (coreProj.sx + 0.5) * cellW;
+    var coreScreenY = (coreProj.sy + 0.5) * cellH;
+
+    if (grow > 0.005) {
+      var auraRadius = Math.max(130, 385 * grow * (0.60 + 0.40 * bloom));
+      var auraGrad = ctx.createRadialGradient(
+        coreScreenX, coreScreenY, 6,
+        coreScreenX, coreScreenY, auraRadius
+      );
+      auraGrad.addColorStop(0, 'rgba(255, 215, 236, ' + (0.62 * grow).toFixed(3) + ')');
+      auraGrad.addColorStop(0.32, 'rgba(255, 148, 198, ' + (0.34 * grow).toFixed(3) + ')');
+      auraGrad.addColorStop(0.68, 'rgba(255, 105, 170, ' + (0.14 * grow).toFixed(3) + ')');
+      auraGrad.addColorStop(1, 'rgba(255, 105, 170, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(coreScreenX, coreScreenY, auraRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (grow > 0.005) {
+      var yaw = elapsed * 0.22;
+      var pitch = 0.78;
+
+      var lx = -0.35, ly = 0.80, lz = -0.48;
+      var lLen = Math.sqrt(lx * lx + ly * ly + lz * lz);
+      lx /= lLen; ly /= lLen; lz /= lLen;
+
+      var layers = [
+        { count: 3, phiOffset: 0.0, maxLen: 1.54 * grow, maxW: 0.52 * grow, baseTilt: 0.22, idx: 0 },
+        { count: 3, phiOffset: Math.PI / 3.0, maxLen: 1.43 * grow, maxW: 0.48 * grow, baseTilt: 0.31, idx: 1 }
+      ];
+
+      var uSteps = 72;
+      var vSteps = 42;
+
+      for (var l = 0; l < layers.length; l++) {
+        var layer = layers[l];
+        for (var i = 0; i < layer.count; i++) {
+          var phi = layer.phiOffset + (2.0 * Math.PI * i) / layer.count;
+          var cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+          var tilt = mix(0.10, layer.baseTilt + 0.72, bloom);
+
+          for (var iu = 0; iu < uSteps; iu++) {
+            var u = iu / (uSteps - 1);
+            var profile = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.76)), 0.70);
+            var waveEdge = 1.0 + Math.sin(u * Math.PI * 5.0) * 0.04 * bloom;
+            var halfW = layer.maxW * profile * waveEdge;
+            var rAlong = layer.maxLen * u;
+
+            var arch = tilt + Math.pow(u, 2.02) * 0.48 * bloom + Math.sin(u * Math.PI * 3.0) * 0.022 * bloom;
+            var ca = Math.cos(arch), sa = Math.sin(arch);
+
+            for (var iv = 0; iv < vSteps; iv++) {
+              var v = (iv / (vSteps - 1)) * 2.0 - 1.0;
+              var cup = (1.0 - v * v) * 0.085 * Math.sin(Math.PI * u) * grow;
+              var ridge = Math.cos(v * Math.PI * 5.0) * 0.009 * (1.0 - Math.abs(v)) * grow;
+
+              var localR = rAlong * sa + (cup + ridge) * ca;
+              var localY = rAlong * ca - (cup + ridge) * sa - 0.35 * grow;
+              var localT = v * halfW;
+
+              var x = localR * cPhi - localT * sPhi;
+              var z = localR * sPhi + localT * cPhi;
+              var y = localY;
+
+              var p = project(x, y, z, yaw, pitch);
+              if (p.sx >= 0 && p.sx < COLS && p.sy >= 0 && p.sy < ROWS) {
+                var cellIdx = p.sy * COLS + p.sx;
+                if (p.depth < zbuf[cellIdx]) {
+                  zbuf[cellIdx] = p.depth;
+
+                  var nx = cPhi * ca - sPhi * v * 0.50;
+                  var ny = sa + 0.26 * (1.0 - u);
+                  var nz = sPhi * ca + cPhi * v * 0.50;
+                  var nLen = Math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-6;
+                  nx /= nLen; ny /= nLen; nz /= nLen;
+
+                  var diff = Math.max(0.0, nx * lx + ny * ly + nz * lz);
+                  var shade = clamp(0.28 + 0.72 * diff, 0, 1);
+                  var vein = Math.pow(Math.abs(Math.cos(v * Math.PI * 4.5)), 12.0) * (1.0 - u * 0.5);
+
+                  var spot = 0.0;
+                  if (u > 0.14 && u < 0.62 && Math.abs(v) < 0.66) {
+                    var su = Math.floor(u * 28);
+                    var sv = Math.floor((v + 1.0) * 14);
+                    var h = Math.sin(su * 12.9898 + sv * 78.233 + i * 37.7 + layer.idx * 19.1) * 43758.5453;
+                    var frac = h - Math.floor(h);
+                    if (frac > 0.87) {
+                      spot = (frac - 0.87) / 0.13;
+                    }
+                  }
+
+                  var edgeDim = 1.0 - Math.pow(Math.abs(v), 2.2) * 0.32;
+                  var pool = spot > 0.35 ? SPOT_CHARS : CHARS;
+                  var lum = clamp(shade * edgeDim * 0.92, 0, 1);
+                  var ch = pool[Math.floor(lum * (pool.length - 1))];
+
+                  charBuf[cellIdx] = ch;
+                  colBuf[cellIdx] = petalColor(shade, u, v, spot, vein, layer.idx);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      var stamenVis = smoothstep(0.26, 0.46, bloom);
+      if (stamenVis > 0.01) {
+        var stamenCount = 6;
+        var stamenLen = 1.12 * grow * stamenVis;
+
+        if (coreProj.sx >= 0 && coreProj.sx < COLS && coreProj.sy >= 0 && coreProj.sy < ROWS) {
+          var cIdx = coreProj.sy * COLS + coreProj.sx;
+          charBuf[cIdx] = '+';
+          colBuf[cIdx] = 'rgb(255, 225, 240)';
+        }
+
+        for (var sIdx = 0; sIdx <= stamenCount; sIdx++) {
+          var isPistil = sIdx === stamenCount;
+          var ang = (2.0 * Math.PI * sIdx) / stamenCount + 0.25;
+          var spread = isPistil ? 0.03 : mix(0.05, 0.35, stamenVis);
+          var length = stamenLen * (isPistil ? 1.14 : 1.0);
+
+          var steps = Math.max(8, Math.floor(32 * stamenVis));
+          for (var step = 0; step < steps; step++) {
+            var su = step / (steps - 1);
+            var bend = spread * Math.pow(su, 1.32);
+            var sx3 = Math.cos(ang) * bend;
+            var sz3 = Math.sin(ang) * bend;
+            var sy3 = su * length - 0.32 * grow;
+
+            var p = project(sx3, sy3, sz3, yaw, pitch);
+            var isTip = su > 0.84;
+            var rad = (isTip && stamenVis > 0.55) ? 1 : 0;
+
+            for (var dy = -rad; dy <= rad; dy++) {
+              for (var dx = -rad; dx <= rad; dx++) {
+                if (isTip && Math.abs(dx) + Math.abs(dy) > 1) continue;
+                var px = p.sx + dx;
+                var py = p.sy + dy;
+                if (px >= 0 && px < COLS && py >= 0 && py < ROWS) {
+                  var cellIdx = py * COLS + px;
+                  charBuf[cellIdx] = isTip ? '@' : '|';
+                  colBuf[cellIdx] = stamenColor(0.72 + 0.28 * su, isTip);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      ctx.font = 'bold ' + Math.max(6, Math.floor(cellH * 1.14)) + 'px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (var y = 0; y < ROWS; y++) {
+        var py = (y + 0.5) * cellH;
+        var rowOffset = y * COLS;
+        for (var x = 0; x < COLS; x++) {
+          var idx = rowOffset + x;
+          var ch = charBuf[idx];
+          if (ch) {
+            ctx.fillStyle = colBuf[idx];
+            ctx.fillText(ch, (x + 0.5) * cellW, py);
+          }
+        }
+      }
+    }
+
+    // Маленькие лепестки рисуются поверх основного цветка по внешнему контуру и улетают наружу
+    updateAndDrawMiniPetals(dt, bloom, coreScreenX, coreScreenY);
+
+    setTimeout(render, 30);
+  }
+})();
+</script>
+</body>
+</html>
