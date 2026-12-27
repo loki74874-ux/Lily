@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Для тебя</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background: radial-gradient(circle at 50% 45%, #1c0b16 0%, #0b0509 65%, #040203 100%);
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+  .top-label {
+    position: fixed;
+    top: 28px;
+    font-size: 16px;
+    letter-spacing: 1.5px;
+    color: rgba(255, 228, 240, 0.85);
+    text-shadow: 0 0 12px rgba(255, 110, 175, 0.55);
+    z-index: 10;
+    pointer-events: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+  .sound-btn {
+    position: fixed;
+    bottom: 26px;
+    background: rgba(255, 120, 175, 0.14);
+    border: 1px solid rgba(255, 165, 205, 0.35);
+    color: #ffdce9;
+    padding: 9px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    letter-spacing: 0.6px;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition: all 0.25s ease;
+    z-index: 20;
+  }
+  .sound-btn:hover {
+    background: rgba(255, 120, 175, 0.28);
+    box-shadow: 0 0 18px rgba(255, 110, 175, 0.45);
+  }
+</style>
+</head>
+<body>
+
+<div class="top-label">для тебя:</div>
+<canvas id="scene"></canvas>
+<button class="sound-btn" id="soundToggle">Включить музыку</button>
+
+<audio id="bgMusic" src="music.mp3" loop preload="auto"></audio>
+
+<script>
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const audio = document.getElementById('bgMusic');
+const btn = document.getElementById('soundToggle');
+
+let isPlaying = false;
+
+function toggleAudio() {
+  if (!isPlaying) {
+    audio.play().then(() => {
+      isPlaying = true;
+      btn.textContent = 'Пауза';
+    }).catch(() => {
+      btn.textContent = 'Нажми ещё раз для звука';
+    });
+  } else {
+    audio.pause();
+    isPlaying = false;
+    btn.textContent = 'Включить музыку';
+  }
+}
+
+btn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleAudio();
+});
+document.body.addEventListener('click', () => {
+  if (!isPlaying) toggleAudio();
+});
+
+let W, H, cols, rows;
+const CELL = 10;
+const WORD = "ЛЮБОВЬ*НЕЖНОСТЬ*ЛИЛИЯ*";
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cols = Math.floor(W / CELL);
+  rows = Math.floor(H / CELL);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const ambParticles = Array.from({ length: 42 }, () => ({
+  x: Math.random(),
+  y: Math.random(),
+  r: 1.5 + Math.random() * 2.5,
+  sp: 0.00015 + Math.random() * 0.0003,
+  ph: Math.random() * Math.PI * 2,
+  hue: Math.random() > 0.35 ? 335 : 42
+}));
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function mix(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function norm3(v) {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+function dot3(a, b) {
+  return a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+}
+
+function project3D(p, cx, cy, scale) {
+  const tiltX = 0.62;
+  const yawZ = -0.22;
+
+  const cz = Math.cos(yawZ), sz = Math.sin(yawZ);
+  let x1 = p[0] * cz - p[1] * sz;
+  let y1 = p[0] * sz + p[1] * cz;
+  let z1 = p[2];
+
+  const cxA = Math.cos(tiltX), sxA = Math.sin(tiltX);
+  let y2 = y1 * cxA - z1 * sxA;
+  let z2 = y1 * sxA + z1 * cxA;
+
+  const camDist = 4.4;
+  const persp = camDist / (camDist - z2);
+  return {
+    sx: cx + x1 * scale * persp,
+    sy: cy - y2 * scale * persp,
+    depth: -z2
+  };
+}
+
+function lilyColor(u, v, layer, diffuse, rim, spec, isSpot, isWhiteSpot) {
+  if (isWhiteSpot) {
+    const l = Math.min(100, 88 + spec * 12);
+    return `hsl(345, 70%, ${l}%)`;
+  }
+  if (isSpot) {
+    return `hsl(14, 52%, ${24 + diffuse * 22}%)`;
+  }
+
+  let hue, sat, light;
+  if (u < 0.22) {
+    const k = u / 0.22;
+    hue = mix(72, 332, k);
+    sat = mix(68, 78, k);
+    light = mix(54, 42, k);
+  } else {
+    const k = (u - 0.22) / 0.78;
+    hue = mix(332, 346, k);
+    sat = mix(84, 72, k);
+    light = mix(36, 72, k);
+  }
+
+  if (layer === 1) {
+    light -= 6;
+    sat += 5;
+  }
+
+  light = light * (0.45 + 0.68 * diffuse) + rim * 26 + spec * 34;
+  sat = Math.max(25, sat - spec * 32);
+  light = Math.min(97, Math.max(14, light));
+
+  return `hsl(${hue.toFixed(1)}, ${sat.toFixed(1)}%, ${light.toFixed(1)}%)`;
+}
+
+const lightDir = norm3([-0.45, -0.55, 0.72]);
+const viewDir = norm3([0, -0.55, 0.84]);
+const halfVec = norm3([lightDir[0]+viewDir[0], lightDir[1]+viewDir[1], lightDir[2]+viewDir[2]]);
+
+function render(now) {
+  const cycle = 11.0;
+  const t = (now * 0.001) % cycle;
+
+  let bloom;
+  if (t < 4.5) {
+    bloom = easeInOutCubic(t / 4.5);
+  } else if (t < 6.5) {
+    bloom = 1.0;
+  } else if (t < 10.5) {
+    bloom = 1.0 - easeInOutCubic((t - 6.5) / 4.0);
+  } else {
+    bloom = 0.0;
+  }
+
+  ctx.fillStyle = 'rgba(8, 3, 7, 0.88)';
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W * 0.5;
+  const cy = H * 0.52;
+  const baseScale = Math.min(W, H) * 0.36;
+
+  const bgGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, baseScale * (0.45 + 0.75 * bloom));
+  bgGlow.addColorStop(0, `rgba(255, 120, 175, ${0.16 * bloom})`);
+  bgGlow.addColorStop(0.55, `rgba(190, 45, 110, ${0.08 * bloom})`);
+  bgGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = bgGlow;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const pt of ambParticles) {
+    pt.y -= pt.sp;
+    if (pt.y < -0.05) pt.y = 1.05;
+    const px = (pt.x + Math.sin(now * 0.0008 + pt.ph) * 0.03) * W;
+    const py = pt.y * H;
+    const alpha = 0.18 + 0.25 * Math.sin(now * 0.002 + pt.ph);
+    ctx.fillStyle = `hsla(${pt.hue}, 85%, 75%, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(px, py, pt.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const zbuf = new Float32Array(cols * rows);
+  zbuf.fill(Infinity);
+  const gridChar = new Array(cols * rows);
+  const gridColor = new Array(cols * rows);
+  const gridBright = new Float32Array(cols * rows);
+
+  function putPoint(p3, n3, colStr, ch, bright) {
+    const proj = project3D(p3, cx, cy, baseScale);
+    const gx = Math.floor(proj.sx / CELL);
+    const gy = Math.floor(proj.sy / CELL);
+    if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) return;
+    const idx = gy * cols + gx;
+    if (proj.depth < zbuf[idx]) {
+      zbuf[idx] = proj.depth;
+      gridChar[idx] = ch;
+      gridColor[idx] = colStr;
+      gridBright[idx] = bright;
+    }
+  }
+
+  const layers = [
+    { count: 3, offset: 0, tiltBase: 0.14, tiltOpen: 1.18, len: 1.24, wMax: 0.44, layerId: 0 },
+    { count: 3, offset: Math.PI / 3, tiltBase: 0.10, tiltOpen: 1.34, len: 1.18, wMax: 0.41, layerId: 1 }
+  ];
+
+  const uSteps = 44;
+  const vSteps = 26;
+
+  for (const L of layers) {
+    for (let k = 0; k < L.count; k++) {
+      const delay = (L.layerId * 0.06) + (k * 0.03);
+      const localBloom = Math.max(0, Math.min(1, (bloom - delay) / (1 - delay * 0.8)));
+      const bEase = easeInOutCubic(localBloom);
+
+      const phi = L.offset + (k * Math.PI * 2) / L.count;
+      const cosP = Math.cos(phi), sinP = Math.sin(phi);
+
+      const maxLen = L.len * mix(0.18, 1.0, bEase);
+      const widthScale = mix(0.14, 1.0, bEase);
+      const tilt = mix(L.tiltBase, L.tiltOpen, bEase);
+
+      for (let iu = 0; iu <= uSteps; iu++) {
+        const u = iu / uSteps;
+        const profile = Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.78) * (1 - 0.18 * u);
+        const halfW = L.wMax * profile * widthScale;
+
+        const bend = tilt * Math.pow(u, 1.15) + 0.35 * bEase * Math.pow(u, 3.1);
+        const rDist = maxLen * Math.sin(bend) * 0.85 + maxLen * u * 0.25;
+        const zBase = maxLen * Math.cos(bend) * 0.92;
+
+        for (let iv = 0; iv <= vSteps; iv++) {
+          const v = (iv / vSteps) * 2 - 1;
+          const lat = v * halfW;
+          const cup = (1 - v * v) * 0.09 * Math.sin(u * Math.PI) * bEase;
+          const wave = Math.sin(u * 10) * 0.012 * v * v * bEase;
+
+          const lx = rDist - cup + wave;
+          const ly = lat;
+          const lz = zBase + (v * v) * 0.05 * bEase;
+
+          const wx = lx * cosP - ly * sinP;
+          const wy = lx * sinP + ly * cosP;
+          const wz = lz;
+
+          const nxL = Math.cos(bend) - 0.25 * (1 - u);
+          const nyL = v * 0.75;
+          const nzL = Math.sin(bend) + 0.35;
+          const n3 = norm3([
+            nxL * cosP - nyL * sinP,
+            nxL * sinP + nyL * cosP,
+            nzL
+          ]);
+
+          const diffuse = Math.max(0, dot3(n3, lightDir));
+          const rim = Math.pow(1 - Math.abs(dot3(n3, viewDir)), 2.2);
+          const spec = Math.pow(Math.max(0, dot3(n3, halfVec)), 18);
+
+          const hash = Math.sin(iu * 12.9898 + iv * 78.233 + k * 43.1) * 43758.5453;
+          const rnd = hash - Math.floor(hash);
+          const inSpotZone = u > 0.16 && u < 0.72 && Math.abs(v) < 0.68 && bEase > 0.25;
+          const isSpot = inSpotZone && rnd > 0.935;
+          const isWhiteSpot = inSpotZone && rnd < 0.045;
+
+          const col = lilyColor(u, v, L.layerId, diffuse, rim, spec, isSpot, isWhiteSpot);
+          const ch = WORD[(iu + iv * 2 + k * 3) % WORD.length];
+          const bright = spec + rim * 0.6;
+
+          putPoint([wx, wy, wz], n3, col, ch, bright);
+        }
+      }
+    }
+  }
+
+  if (bloom > 0.15) {
+    const sBloom = easeInOutCubic((bloom - 0.15) / 0.85);
+    for (let s = 0; s < 6; s++) {
+      const a = (s * Math.PI * 2) / 6 + 0.3;
+      const spread = 0.36 * sBloom;
+      const stLen = 0.78 * sBloom;
+      for (let tStep = 0; tStep <= 18; tStep++) {
+        const f = tStep / 18;
+        const r = Math.sin(f * spread) * stLen + f * 0.14 * sBloom;
+        const z = f * stLen * Math.cos(spread * 0.6);
+        const sx = Math.cos(a) * r;
+        const sy = Math.sin(a) * r;
+        putPoint([sx, sy, z], [0, 0, 1], `hsl(75, 55%, ${68 + f * 20}%)`, '|', 0.3);
+      }
+      const rTip = Math.sin(spread) * stLen + 0.14 * sBloom;
+      const zTip = stLen * Math.cos(spread * 0.6);
+      const ax = Math.cos(a) * rTip;
+      const ay = Math.sin(a) * rTip;
+      for (let d = -2; d <= 2; d++) {
+        putPoint(
+          [ax - Math.sin(a) * d * 0.018, ay + Math.cos(a) * d * 0.018, zTip + 0.01],
+          [0, 0, 1],
+          'hsl(24, 88%, 62%)',
+          '@',
+          0.9
+        );
+      }
+    }
+    for (let pStep = 0; pStep <= 20; pStep++) {
+      const f = pStep / 20;
+      putPoint([0.04 * f * sBloom, -0.03 * f * sBloom, f * 0.88 * sBloom], [0, 0, 1], 'hsl(92, 50%, 74%)', ':', 0.4);
+    }
+    putPoint([0.04 * sBloom, -0.03 * sBloom, 0.90 * sBloom], [0, 0, 1], 'hsl(330, 80%, 78%)', '*', 1.0);
+  }
+
+  ctx.font = `bold ${CELL + 1}px "Courier New", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const idx = y * cols + x;
+      if (zbuf[idx] < Infinity) {
+        const br = gridBright[idx];
+        if (br > 0.55) {
+          ctx.shadowColor = gridColor[idx];
+          ctx.shadowBlur = 10;
+        } else {
+          ctx.shadowBlur = 0;
+        }
+        ctx.fillStyle = gridColor[idx];
+        ctx.fillText(gridChar[idx], x * CELL + CELL * 0.5, y * CELL + CELL * 0.5);
+      }
+    }
+  }
+  ctx.shadowBlur = 0;
+
+  requestAnimationFrame(render);
+}
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
